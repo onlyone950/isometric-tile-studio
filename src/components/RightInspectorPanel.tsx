@@ -294,8 +294,10 @@ export const RightInspectorPanel: React.FC<RightInspectorPanelProps> = ({
       ...baseConfig,
       workflowJson,
       imageNodeId: detected.imageNodeId ?? baseConfig.imageNodeId,
-      maskNodeId: detected.maskNodeId ?? (report.hasPadOutpaintNode ? '' : baseConfig.maskNodeId),
-      styleImageNodeId: detected.styleImageNodeId ?? baseConfig.styleImageNodeId ?? '',
+      maskNodeId:
+        detected.maskNodeId ??
+        (report.hasPadOutpaintNode || report.hasReferenceLatentNode ? '' : baseConfig.maskNodeId),
+      styleImageNodeId: detected.styleImageNodeId ?? '',
       positivePromptNodeId: detected.positivePromptNodeId ?? baseConfig.positivePromptNodeId,
       negativePromptNodeId:
         report.negativePromptSupport === 'native_text'

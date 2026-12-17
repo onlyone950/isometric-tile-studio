@@ -707,6 +707,23 @@ async function uploadImageToComfyUI(
   return json.subfolder ? `${json.subfolder}/${json.name}` : json.name;
 }
 
+const uploadedStyleImageCache = new Map<string, string>();
+const MAX_STYLE_CACHE_ENTRIES = 16;
+
+function hashDataUrlFast(dataUrl: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const len = dataUrl.length;
+  for (let i = 0; i < len; i++) {
+    const c = dataUrl.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= c + (i & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${len.toString(36)}_${(h1 >>> 0).toString(16)}_${(h2 >>> 0).toString(16)}`;
+}
+
 async function executeComfyUIJob(params: {
   comfyConfig: ComfyUIConfig;
   referenceDataUrl: string;
@@ -763,7 +780,10 @@ async function executeComfyUIJob(params: {
   }
 
   const maskNodeId = comfyConfig.maskNodeId.trim();
-  const styleNodeId = (comfyConfig.styleImageNodeId || '').trim();
+  const styleNodeId =
+    (comfyConfig.styleImageNodeId || '').trim() ||
+    capabilityReport.matchedFields.styleImage.nodeId ||
+    '';
   const padEntries = findComfyPadOutpaintNodes(workflow);
   const usePadOutpaintMode = Boolean(padEntries.length > 0 && comfyPadContext);
   const singleLoadImageWithAlphaMask = Boolean(
@@ -878,22 +898,39 @@ async function executeComfyUIJob(params: {
     }
   }
 
-  // Optional Style Reference upload (center tile / nearest neighbor / custom anchor)
+  // Optional Style Reference upload (center tile / nearest neighbor / custom anchor) with filename cache
+  let styleCacheKey: string | null = null;
+  let styleCacheHash: string | null = null;
+  let usedCachedStyleUpload = false;
   if (
     styleNodeId &&
     styleNodeId !== imgNodeId &&
     centerStyleReferenceDataUrl &&
     workflow[styleNodeId]?.inputs
   ) {
-    onProgress?.('上传风格锚点图至 ComfyUI...');
-    const styleFilename = await uploadImageToComfyUI(
-      baseUrl,
-      centerStyleReferenceDataUrl,
-      `iso_style_${uniqueTag}_${timestamp}.png`,
-      signal
-    );
-    workflow[styleNodeId].inputs!.image = styleFilename;
-    injectedNodes.push(`#${styleNodeId}(style:${styleFilename})`);
+    styleCacheHash = hashDataUrlFast(centerStyleReferenceDataUrl);
+    styleCacheKey = `${baseUrl}::${styleCacheHash}`;
+    const cachedStyleFilename = uploadedStyleImageCache.get(styleCacheKey);
+    if (cachedStyleFilename) {
+      usedCachedStyleUpload = true;
+      workflow[styleNodeId].inputs!.image = cachedStyleFilename;
+      injectedNodes.push(`#${styleNodeId}(style:cached:${cachedStyleFilename})`);
+    } else {
+      onProgress?.('上传风格锚点图至 ComfyUI...');
+      const styleFilename = await uploadImageToComfyUI(
+        baseUrl,
+        centerStyleReferenceDataUrl,
+        `iso_style_anchor_${styleCacheHash}.png`,
+        signal
+      );
+      if (uploadedStyleImageCache.size >= MAX_STYLE_CACHE_ENTRIES) {
+        const oldestKey = uploadedStyleImageCache.keys().next().value;
+        if (oldestKey) uploadedStyleImageCache.delete(oldestKey);
+      }
+      uploadedStyleImageCache.set(styleCacheKey, styleFilename);
+      workflow[styleNodeId].inputs!.image = styleFilename;
+      injectedNodes.push(`#${styleNodeId}(style:${styleFilename})`);
+    }
   }
 
   const cleanPositivePrompt = sanitizePromptText(positivePrompt);
@@ -954,31 +991,60 @@ async function executeComfyUIJob(params: {
   const clientId = `iso_map_${uniqueTag}_${timestamp}`;
   const promptTarget = buildComfyRequestTarget(baseUrl, '/prompt');
 
-  let promptRes: Response;
-  try {
-    promptRes = await fetchWithLinkedAbort(
-      promptTarget.url,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...promptTarget.headers },
-        body: JSON.stringify({ prompt: workflow, client_id: clientId }),
-      },
-      signal,
-      20_000
-    );
-  } catch (err) {
-    if (isAbortError(err, signal)) {
-      throw createAbortError();
+  const submitComfyPrompt = async () => {
+    try {
+      const res = await fetchWithLinkedAbort(
+        promptTarget.url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...promptTarget.headers },
+          body: JSON.stringify({ prompt: workflow, client_id: clientId }),
+        },
+        signal,
+        20_000
+      );
+      const json = await res.json().catch(() => ({}));
+      return { res, json };
+    } catch (err) {
+      if (isAbortError(err, signal)) {
+        throw createAbortError();
+      }
+      if (err instanceof Error && err.name === 'TimeoutError') {
+        throw new Error(`提交 /prompt 请求超时（20s）：${promptTarget.displayUrl}`);
+      }
+      throw new Error(
+        `提交生图队列失败（${promptTarget.displayUrl}），请确认本机 ComfyUI 正在运行。`
+      );
     }
-    if (err instanceof Error && err.name === 'TimeoutError') {
-      throw new Error(`提交 /prompt 请求超时（20s）：${promptTarget.displayUrl}`);
-    }
-    throw new Error(
-      `提交生图队列失败（${promptTarget.displayUrl}），请确认本机 ComfyUI 正在运行。`
+  };
+
+  let { res: promptRes, json: promptJson } = await submitComfyPrompt();
+
+  // If ComfyUI rejected a cached style image (e.g. ComfyUI input/ folder was cleared), re-upload once automatically
+  if (
+    !promptRes.ok &&
+    usedCachedStyleUpload &&
+    styleCacheKey &&
+    styleCacheHash &&
+    styleNodeId &&
+    centerStyleReferenceDataUrl &&
+    workflow[styleNodeId]?.inputs &&
+    promptJson?.node_errors?.[styleNodeId]
+  ) {
+    uploadedStyleImageCache.delete(styleCacheKey);
+    onProgress?.('风格锚点缓存失效，正在重新上传主图至 ComfyUI...');
+    const refreshedStyleFilename = await uploadImageToComfyUI(
+      baseUrl,
+      centerStyleReferenceDataUrl,
+      `iso_style_anchor_${styleCacheHash}.png`,
+      signal
     );
+    uploadedStyleImageCache.set(styleCacheKey, refreshedStyleFilename);
+    workflow[styleNodeId].inputs!.image = refreshedStyleFilename;
+    injectedNodes.push(`#${styleNodeId}(style:reupload:${refreshedStyleFilename})`);
+    ({ res: promptRes, json: promptJson } = await submitComfyPrompt());
   }
 
-  const promptJson = await promptRes.json().catch(() => ({}));
   if (!promptRes.ok || !promptJson.prompt_id) {
     if (promptTarget.viaLocalProxy && typeof promptJson?.error === 'string') {
       throw new Error(promptJson.error);

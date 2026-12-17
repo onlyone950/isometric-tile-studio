@@ -482,15 +482,28 @@ export function analyzeComfyWorkflow(
     return false;
   };
 
-  const isStyleConsumer = (ct: string, title: string) =>
+  const isExplicitEdgeTitle = (title: string) =>
+    title.includes('edge') ||
+    title.includes('边缘') ||
+    title.includes('衔接') ||
+    title.includes('局部') ||
+    title.includes('canvas') ||
+    title.includes('主画布');
+
+  const isExplicitStyleTitle = (title: string) =>
+    title.includes('style') ||
+    title.includes('风格') ||
+    title.includes('参考主图') ||
+    title.includes('master');
+
+  const isDedicatedStyleConsumer = (ct: string, title: string) =>
     ct.includes('ipadapter') ||
     ct.includes('stylemodel') ||
     ct.includes('redux') ||
     ct.includes('clipvision') ||
-    ct.includes('referencelatent') ||
-    ct.includes('reference') ||
-    title.includes('风格') ||
-    title.includes('style');
+    (isExplicitStyleTitle(title) && !isExplicitEdgeTitle(title));
+
+  const isReferenceLatentConsumer = (ct: string) => ct.includes('referencelatent');
 
   const isPrimaryCanvasConsumer = (ct: string, title: string) =>
     ct.includes('outpaint') ||
@@ -500,35 +513,88 @@ export function analyzeComfyWorkflow(
     title.includes('扩边') ||
     title.includes('扩图');
 
-  // Assign primary imageNodeId first for nodes directly feeding pad/inpaint
-  for (const [id] of loadImageEntries) {
-    if (!detected.imageNodeId && isNodeFeedingCategory(id, isPrimaryCanvasConsumer)) {
-      detected.imageNodeId = id;
-    }
-  }
-
-  for (const [id, node] of loadImageEntries) {
-    if (id === detected.imageNodeId) continue;
-    const title = (node._meta?.title || '').toLowerCase();
-    const looksLikeStyle =
-      title.includes('风格') ||
-      title.includes('style') ||
-      title.includes('参考主图') ||
-      isNodeFeedingCategory(id, isStyleConsumer);
-
-    if (looksLikeStyle && !detected.styleImageNodeId && loadImageEntries.length > 1) {
-      detected.styleImageNodeId = id;
-    } else if (!detected.imageNodeId) {
-      detected.imageNodeId = id;
-    } else if (!detected.styleImageNodeId) {
-      detected.styleImageNodeId = id;
-    }
-  }
-
-  if (!detected.imageNodeId && loadImageEntries.length > 0) {
+  if (loadImageEntries.length === 1) {
+    // Single LoadImage workflow: always bind to primary imageNodeId
     detected.imageNodeId = loadImageEntries[0][0];
-    if (detected.styleImageNodeId === detected.imageNodeId) {
-      detected.styleImageNodeId = undefined;
+  } else if (loadImageEntries.length > 1) {
+    // 1. Explicit LoadImage _meta.title matching (case-insensitive) has highest priority
+    for (const [id, node] of loadImageEntries) {
+      const title = (node._meta?.title || '').toLowerCase();
+      if (!detected.imageNodeId && isExplicitEdgeTitle(title)) {
+        detected.imageNodeId = id;
+      } else if (!detected.styleImageNodeId && isExplicitStyleTitle(title)) {
+        detected.styleImageNodeId = id;
+      }
+    }
+
+    // 1b. If LoadImage itself has no explicit title, check downstream consumer titles (e.g. ReferenceLatent (Edge)/(Style))
+    for (const [id] of loadImageEntries) {
+      if (id === detected.imageNodeId || id === detected.styleImageNodeId) continue;
+      if (
+        !detected.imageNodeId &&
+        isNodeFeedingCategory(id, (_ct, t) => isExplicitEdgeTitle(t) && !isExplicitStyleTitle(t))
+      ) {
+        detected.imageNodeId = id;
+      } else if (
+        !detected.styleImageNodeId &&
+        isNodeFeedingCategory(id, (_ct, t) => isExplicitStyleTitle(t) && !isExplicitEdgeTitle(t))
+      ) {
+        detected.styleImageNodeId = id;
+      }
+    }
+
+    // 2. Primary pad/inpaint consumer binding (preserves ImagePadForOutpaint & Inpaint workflows)
+    if (!detected.imageNodeId) {
+      for (const [id] of loadImageEntries) {
+        if (id === detected.styleImageNodeId) continue;
+        if (isNodeFeedingCategory(id, isPrimaryCanvasConsumer)) {
+          detected.imageNodeId = id;
+          break;
+        }
+      }
+    }
+
+    // 3. Dedicated style consumer binding (IPAdapter / StyleModel / Redux / CLIPVision)
+    // When 2+ LoadImage nodes feed ReferenceLatent (dual-ReferenceLatent without pad/inpaint),
+    // do NOT let ReferenceLatent steal the first LoadImage into styleImageNodeId.
+    const refLatentLoadIds = new Set(
+      loadImageEntries
+        .filter(([id]) => isNodeFeedingCategory(id, isReferenceLatentConsumer))
+        .map(([id]) => id)
+    );
+    const hasDualReferenceLatent = refLatentLoadIds.size >= 2;
+
+    if (!detected.styleImageNodeId) {
+      for (const [id] of loadImageEntries) {
+        if (id === detected.imageNodeId) continue;
+        const feedsDedicatedStyle = isNodeFeedingCategory(id, isDedicatedStyleConsumer);
+        const feedsSingleRefAsStyle =
+          !hasDualReferenceLatent &&
+          refLatentLoadIds.has(id) &&
+          loadImageEntries.some(([otherId]) => otherId !== id && !refLatentLoadIds.has(otherId));
+
+        if (feedsDedicatedStyle || feedsSingleRefAsStyle) {
+          detected.styleImageNodeId = id;
+          break;
+        }
+      }
+    }
+
+    // 4. Ordered fallback (dual ReferenceLatent without titles: 1st -> imageNodeId, 2nd -> styleImageNodeId)
+    for (const [id] of loadImageEntries) {
+      if (id === detected.imageNodeId || id === detected.styleImageNodeId) continue;
+      if (!detected.imageNodeId) {
+        detected.imageNodeId = id;
+      } else if (!detected.styleImageNodeId) {
+        detected.styleImageNodeId = id;
+      }
+    }
+
+    if (!detected.imageNodeId) {
+      detected.imageNodeId = loadImageEntries[0][0];
+      if (detected.styleImageNodeId === detected.imageNodeId) {
+        detected.styleImageNodeId = undefined;
+      }
     }
   }
 
