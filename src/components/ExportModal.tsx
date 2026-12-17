@@ -265,7 +265,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   2. 将 <code className="font-mono-tabular text-teal-300">tiles/</code>、<code className="font-mono-tabular text-teal-300">props/</code> 与 <code className="font-mono-tabular text-teal-300">map_layout.json</code> 放入 <code className="font-mono-tabular text-slate-200">Assets/Maps/YourMap/</code>。
                 </div>
                 <div>
-                  3. 在 Unity 顶部点击 <code className="font-mono-tabular text-amber-300">Tools → 尘劫 2D 等距地图 → 增量导入 map_layout.json</code>：自动按 UUID 保留已挂脚本、关闭 MipMap、为碰撞层分配 Obstacle Layer、设置独立物件 Bottom Pivot，并一键更新 SpriteAtlas。
+                  3. 在 Unity 顶部点击 <code className="font-mono-tabular text-amber-300">Tools → 等距地图工坊 → 增量导入 map_layout.json</code>：自动按 UUID 保留已挂脚本、关闭 MipMap、为碰撞层分配 Obstacle Layer、设置独立物件 Bottom Pivot，并一键更新 SpriteAtlas。
                 </div>
               </div>
 

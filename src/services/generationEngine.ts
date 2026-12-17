@@ -84,7 +84,7 @@ export const DEFAULT_COMFYUI_WORKFLOW_OBJECT = {
   '9': {
     class_type: 'SaveImage',
     inputs: {
-      filename_prefix: 'chenjie_iso_tile',
+      filename_prefix: 'iso_map_tile',
       images: ['8', 0],
     },
   },

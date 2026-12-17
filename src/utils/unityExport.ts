@@ -348,7 +348,7 @@ public class MapMarkerData : MonoBehaviour
     public string uuid;
     public string layerType;
 
-    [Header("《尘劫》业务标签与自定义 ID")]
+    [Header("业务标签与自定义 ID")]
     public string markerName;
     public string markerTag;
     public string customId;
@@ -367,25 +367,25 @@ using UnityEngine;
 using UnityEngine.U2D;
 
 /// <summary>
-/// 《尘劫》2D 等距地图拼接数据包 Unity 非破坏性增量导入器
+/// 等距地图工坊 2D 拼接数据包 Unity 非破坏性增量导入器
 /// 放置路径：Assets/Editor/IsometricMapImporter.cs
 /// 前置文件：Assets/Scripts/MapMarkerData.cs（随 ZIP 一并导出）
-/// 菜单路径：Tools -> 尘劫 2D 等距地图 -> 增量导入 map_layout.json
+/// 菜单路径：Tools -> 等距地图工坊 -> 增量导入 map_layout.json
 /// </summary>
 public class IsometricMapImporter : EditorWindow
 {
     private TextAsset layoutJsonAsset;
     private float pixelsPerUnit = 64f;
-    private string rootObjectName = "ChenJie_IsometricMap";
+    private string rootObjectName = "IsometricMap_Root";
     private string obstacleLayerName = "Obstacle";
     private bool incrementalUpdate = true;
     private bool disableMipMaps = true;
     private bool buildSpriteAtlas = true;
 
-    [MenuItem("Tools/尘劫 2D 等距地图/增量导入 map_layout.json")]
+    [MenuItem("Tools/等距地图工坊/增量导入 map_layout.json")]
     public static void ShowWindow()
     {
-        GetWindow<IsometricMapImporter>("尘劫 · 等距地图导入器");
+        GetWindow<IsometricMapImporter>("等距地图工坊");
     }
 
     private void OnGUI()
@@ -830,7 +830,7 @@ export function downloadLayoutJsonOnly(layout: MapLayoutJson) {
 export function downloadProjectSnapshot(jsonContent: string) {
   const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
   const stamp = new Date().toISOString().slice(0, 10);
-  triggerBlobDownload(blob, `chenjie_map_project_${stamp}.project.json`);
+  triggerBlobDownload(blob, `iso_map_project_${stamp}.project.json`);
 }
 
 export async function exportUnityZipPackage(

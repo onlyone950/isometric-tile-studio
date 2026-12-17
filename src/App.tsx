@@ -791,7 +791,7 @@ export default function App() {
   const handleLoadSampleImage = useCallback(async () => {
     try {
       const { dataUrl, width, height } = await ensurePngDataUrl(SAMPLE_TILE_IMAGE_URL);
-      requestReplaceCenterImage(dataUrl, width, height, '《尘劫》外门古风示例');
+      requestReplaceCenterImage(dataUrl, width, height, '内置等距古风示例');
     } catch {
       showToast('示例主图加载失败，请尝试导入本地图片。');
     }

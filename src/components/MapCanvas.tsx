@@ -893,13 +893,13 @@ export const MapCanvas: React.FC<MapCanvasProps> = ({
           <div className="relative rounded-lg overflow-hidden border border-slate-800 bg-[#0B0F17] aspect-video">
             <img
               src={sampleImageUrl}
-              alt="《尘劫》外门古风庭院 2:1 等距示例主图"
+              alt="2:1 等距古风庭院示例主图"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-3.5">
               <div className="text-xs font-medium text-slate-100">
-                内置示例：《尘劫》外门古风庭院
+                内置示例：2:1 等距古风庭院
               </div>
               <div className="text-[11px] text-slate-300 font-mono-tabular">
                 2:1 轴测等距视角 · 可直接体验 4/8/12 分扩图、物件剥离与五层标注

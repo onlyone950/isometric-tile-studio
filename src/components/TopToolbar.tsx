@@ -44,7 +44,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       {/* Zone 1: Brand Title */}
       <div className="flex items-center shrink-0">
         <span className="font-display text-[15px] font-semibold tracking-tight text-slate-100 whitespace-nowrap shrink-0">
-          尘劫 · 等距地图工坊
+          等距地图工坊
         </span>
       </div>
 
@@ -87,7 +87,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             type="button"
             onClick={onLoadSampleImage}
             className="h-8 px-2 rounded-md bg-transparent hover:bg-slate-800/70 border border-slate-800 text-slate-300 hover:text-slate-100 text-xs font-medium flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            title="加载内置《尘劫》外门古风庭院 2:1 等距示例主图"
+            title="加载内置 2:1 等距古风庭院示例主图"
           >
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
             <span>示例图</span>
